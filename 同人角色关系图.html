@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>同人角色关系图</title>
+<meta name="claude:search" content="同人圈角色关系图编辑器：角色排列在一个可调半径的圆上，可沿圆拖动；添加角色、上传并自由裁剪头像，用不同颜色的连线标出角色之间的关系（预设红橙黄黑四种，可无限自定义颜色和含义）。支持拖动画布、自动排版、图例筛选、深色模式，可导出图片和数据文件。类似在线关系图、人物关系网、CP 图制作工具。">
+<style>
+:root{--bg:#f6f5f2;--panel:#ffffff;--ink:#25262b;--sub:#777a85;--line:#e4e2dc;--pri:#5b6cf0;--priInk:#fff;--danger:#d64550;--shadow:0 6px 24px rgba(30,30,50,.12)}
+html[data-theme=dark]{--bg:#17181c;--panel:#222429;--ink:#ececf0;--sub:#9a9ca6;--line:#34363d;--pri:#7d8cff;--priInk:#101114;--danger:#ff6b76;--shadow:0 6px 24px rgba(0,0,0,.5)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;display:flex;flex-direction:column;overflow:hidden;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+</style>
+<style>
+/* ---------- 顶部工具栏 ---------- */
+#bar{display:flex;align-items:center;gap:6px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap;flex:none;scrollbar-width:none}
+#bar::-webkit-scrollbar{display:none}
+#bar h1{font-size:15px;margin:0 8px 0 2px;font-weight:700;letter-spacing:.5px}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px;flex:none}
+.tb{border:1px solid var(--line);background:transparent;border-radius:10px;padding:6px 11px;cursor:pointer;flex:none;display:inline-flex;align-items:center;gap:4px}
+.tb:hover{background:color-mix(in srgb,var(--pri) 10%,transparent)}
+.tb.on{background:var(--pri);color:var(--priInk);border-color:var(--pri)}
+.tb:disabled{opacity:.35;cursor:default}
+/* ---------- 画布 ---------- */
+#stage{position:relative;flex:1;min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab;background:var(--bg);
+  background-image:radial-gradient(color-mix(in srgb,var(--sub) 28%,transparent) 1px,transparent 1.2px);background-size:24px 24px}
+#cv.linking{cursor:crosshair}
+#hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--sub);pointer-events:none;padding:20px}
+#hint b{display:block;font-size:18px;color:var(--ink);margin-bottom:6px}
+/* ---------- 图例 ---------- */
+#legend{position:absolute;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:8px;max-width:min(260px,70vw);max-height:46vh;overflow:auto;font-size:13px}
+#legend .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;cursor:pointer;user-select:none;padding:0 4px}
+#legend .row{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:5px 4px;border-radius:8px;cursor:pointer;text-align:left}
+#legend .row:hover{background:color-mix(in srgb,var(--pri) 9%,transparent)}
+#legend .row.off{opacity:.38;text-decoration:line-through}
+#legend .sw{width:26px;height:0;border-top:4px solid;flex:none;border-radius:2px}
+#legend .cnt{margin-left:auto;color:var(--sub);font-size:12px}
+#legend .mg{margin-top:4px;width:100%;border:1px dashed var(--line);background:transparent;border-radius:8px;padding:4px;cursor:pointer;color:var(--sub)}
+html[data-theme=dark] #legend .sw{outline:1px solid rgba(255,255,255,.55)}
+#legend.fold .row,#legend.fold .mg{display:none}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99;max-width:86vw;text-align:center}
+#toast.show{opacity:.94}
+</style>
+<style>
+/* ---------- 对话框 ---------- */
+dialog{border:0;border-radius:18px;padding:18px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);width:min(92vw,420px);max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(10,10,20,.45)}
+dialog h3{margin:0 0 12px;font-size:16px}
+label.f{display:block;margin:10px 0 4px;color:var(--sub);font-size:12px}
+input[type=text],select,textarea{width:100%;border:1px solid var(--line);background:transparent;border-radius:10px;padding:8px 10px;outline:none}
+input[type=text]:focus,select:focus,textarea:focus{border-color:var(--pri)}
+input[type=color]{width:38px;height:34px;border:1px solid var(--line);border-radius:8px;padding:2px;background:transparent;cursor:pointer;flex:none}
+textarea{min-height:140px;resize:vertical;font:12px/1.4 ui-monospace,monospace}
+.btns{display:flex;gap:8px;margin-top:16px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:transparent;border-radius:10px;padding:7px 14px;cursor:pointer}
+.btn:hover{background:color-mix(in srgb,var(--pri) 10%,transparent)}
+.btn.pri{background:var(--pri);color:var(--priInk);border-color:var(--pri)}
+.btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
+.btn.sm{padding:4px 10px;font-size:13px}
+.avrow{display:flex;gap:14px;align-items:center}
+.avprev{width:84px;height:84px;border-radius:50%;border:4px solid var(--pri);background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;flex:none}
+.col{display:flex;flex-direction:column;gap:6px}
+.sw2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sw2 i{width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;flex:none}
+.sw2 i.sel{border-color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;border:2px solid var(--line);background:transparent;border-radius:20px;padding:5px 12px;cursor:pointer}
+.chip i{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(128,128,128,.4)}
+.chip.sel{border-color:var(--pri);background:color-mix(in srgb,var(--pri) 12%,transparent)}
+.pair{font-size:15px;margin-bottom:10px}
+.trow{display:grid;grid-template-columns:38px 1fr;gap:6px 8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.trow .opts{grid-column:1/3;display:flex;gap:6px;align-items:center}
+.trow .opts select{flex:1;padding:5px 8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:5px 12px;cursor:pointer}
+.seg button.on{background:var(--pri);color:var(--priInk)}
+</style>
+<style>
+/* ---------- 裁剪、导出 ---------- */
+#cropStage{position:relative;width:100%;height:320px;background:#2a2b30;border-radius:12px;overflow:hidden;touch-action:none}
+#cropCv{position:absolute;inset:0;width:100%;height:100%}
+.crow{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.crow input[type=range]{flex:1;min-width:100px}
+#cropPrev{width:84px;height:84px;border-radius:50%;border:1px solid var(--line);background:#fff;flex:none}
+#exPrev{display:block;max-width:100%;max-height:38vh;margin:8px auto;border:1px solid var(--line);border-radius:8px;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px}
+.opt{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+.opt label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+</style>
+</head>
+<body>
+<header id="bar">
+  <h1>🔗 关系图</h1>
+  <button class="tb" id="bAdd">＋ 角色</button>
+  <button class="tb" id="bLink" title="开启后，直接从一个角色拖到另一个角色即可连线">🔗 连线模式</button>
+  <span class="sep"></span>
+  <button class="tb" id="bUndo" title="撤销 (Ctrl+Z)">↶ 撤销</button>
+  <button class="tb" id="bRedo" title="重做 (Ctrl+Y)">↷ 重做</button>
+  <span class="sep"></span>
+  <button class="tb" id="bLayout" title="保持顺序，在圆上均匀分开">⚖ 均匀分布</button>
+  <label class="tb" title="调整角色所在圆的半径">◯ 半径 <input type="range" id="rR" min="100" max="1200" step="10" value="300" style="width:110px"><span id="rV" style="min-width:34px;text-align:right">300</span></label>
+  <button class="tb" id="bFit">⤢ 适应画面</button>
+  <button class="tb" id="bTypes">🎨 关系类型</button>
+  <span class="sep"></span>
+  <button class="tb" id="bImport">📥 导入</button>
+  <button class="tb" id="bJson">📤 导出数据</button>
+  <button class="tb" id="bPng">🖼 导出图片</button>
+  <button class="tb" id="bTheme">🌙 深色</button>
+</header>
+
+<main id="stage">
+  <svg id="cv" xmlns="http://www.w3.org/2000/svg">
+    <defs><clipPath id="nodeclip"><circle r="34"/></clipPath></defs>
+    <g id="vp"><g id="gr" style="pointer-events:none"></g><g id="gl"></g><g id="gn"></g><g id="gt" style="pointer-events:none"></g></g>
+  </svg>
+  <div id="hint"><div><b>还没有角色</b>点左上角「＋ 角色」，或在空白处双击添加（角色都在一个圆上，可在顶栏调半径）<br>从角色右下角的小圆点拖到另一个角色，即可连线</div></div>
+  <div id="legend"></div>
+</main>
+<div id="toast"></div>
+
+<!-- 角色 -->
+<dialog id="dChar">
+  <h3 id="cTitle">添加角色</h3>
+  <div class="avrow">
+    <div class="avprev" id="cAv"></div>
+    <div class="col">
+      <button class="btn sm" id="cUp">上传头像</button>
+      <button class="btn sm" id="cRe">重新裁剪</button>
+      <button class="btn sm" id="cRm">移除头像</button>
+    </div>
+  </div>
+  <input type="file" id="cFile" accept="image/*" hidden>
+  <label class="f">名字</label>
+  <input type="text" id="cName" maxlength="20" placeholder="角色名">
+  <label class="f">主题色</label>
+  <div class="sw2" id="cSw"></div>
+  <div class="btns">
+    <button class="btn danger" id="cDel">删除</button><span class="sp"></span>
+    <button class="btn" id="cCancel">取消</button><button class="btn pri" id="cOk">保存</button>
+  </div>
+</dialog>
+
+<!-- 头像裁剪 -->
+<dialog id="dCrop">
+  <h3>裁剪头像</h3>
+  <div id="cropStage"><canvas id="cropCv"></canvas></div>
+  <div class="crow">
+    <span>缩放</span><input type="range" id="cZoom" min="0.2" max="6" step="0.01" value="1">
+    <button class="btn sm" id="cRot">⟳ 旋转90°</button>
+  </div>
+  <div class="crow">
+    <div class="seg"><button id="cFree" class="on">自由比例</button><button id="cSq">1:1</button></div>
+    <button class="btn sm" id="cReset">重置</button>
+    <span class="sp"></span>
+    <canvas id="cropPrev" width="168" height="168" title="圆形预览"></canvas>
+  </div>
+  <div style="color:var(--sub);font-size:12px;margin-top:6px">拖动图片移动，滚轮 / 双指缩放，拖动裁剪框的边角调整范围</div>
+  <div class="btns"><span class="sp"></span><button class="btn" id="cropNo">取消</button><button class="btn pri" id="cropOk">确定</button></div>
+</dialog>
+
+<!-- 连线 -->
+<dialog id="dLink">
+  <h3 id="lTitle">新建关系</h3>
+  <div class="pair" id="lPair"></div>
+  <label class="f">关系类型（颜色即含义）</label>
+  <div class="chips" id="lTypes"></div>
+  <label class="f">备注（可选，显示在线上）</label>
+  <input type="text" id="lNote" maxlength="30" placeholder="例如：现paro、单箭头">
+  <div class="btns">
+    <button class="btn danger" id="lDel">删除</button>
+    <button class="btn" id="lRev">⇄ 反转方向</button><span class="sp"></span>
+    <button class="btn" id="lCancel">取消</button><button class="btn pri" id="lOk">保存</button>
+  </div>
+</dialog>
+
+<!-- 关系类型管理 -->
+<dialog id="dTypes">
+  <h3>关系类型</h3>
+  <div style="color:var(--sub);font-size:12px">每种颜色代表一种含义，可随意修改、增加。</div>
+  <div id="tList"></div>
+  <div class="btns"><button class="btn" id="tAdd">＋ 添加类型</button><span class="sp"></span><button class="btn pri" id="tClose">完成</button></div>
+</dialog>
+
+<!-- 删除类型 -->
+<dialog id="dDelType">
+  <h3>删除关系类型</h3>
+  <div id="dtMsg" style="margin-bottom:8px"></div>
+  <label class="f">已有的连线改为</label>
+  <select id="dtSel"></select>
+  <div class="btns">
+    <button class="btn" id="dtMove">改为所选类型并删除</button>
+    <button class="btn danger" id="dtKill">连线一并删除</button>
+    <span class="sp"></span><button class="btn" id="dtNo">取消</button>
+  </div>
+</dialog>
+
+<!-- 导出图片 -->
+<dialog id="dExport">
+  <h3>导出图片</h3>
+  <div class="opt"><span>背景</span>
+    <label><input type="radio" name="exbg" value="transparent"> 透明</label>
+    <label><input type="radio" name="exbg" value="light" checked> 浅色</label>
+    <label><input type="radio" name="exbg" value="dark"> 深色</label>
+    <label><input type="radio" name="exbg" value="custom"> 自选 <input type="color" id="exColor" value="#fdf2f8"></label>
+  </div>
+  <div class="opt"><label><input type="checkbox" id="exLegend" checked> 图中附带图例</label><label><input type="checkbox" id="exRing"> 画出圆环</label></div>
+  <img id="exPrev" alt="预览">
+  <div id="exTip" style="color:var(--sub);font-size:12px"></div>
+  <div class="btns"><span class="sp"></span><button class="btn" id="exClose">关闭</button><button class="btn pri" id="exSave">下载 PNG</button></div>
+</dialog>
+
+<!-- 导入 -->
+<dialog id="dImport">
+  <h3>导入数据</h3>
+  <div style="color:var(--sub);font-size:12px">导入会覆盖当前画布（可撤销）。选择之前导出的 .json 文件，或把内容粘贴到下面。</div>
+  <div style="margin:10px 0"><input type="file" id="imFile" accept=".json,application/json"></div>
+  <textarea id="imText" placeholder="或在此粘贴 JSON 内容"></textarea>
+  <div class="btns"><span class="sp"></span><button class="btn" id="imNo">取消</button><button class="btn pri" id="imOk">覆盖导入</button></div>
+</dialog>
+
+<!-- 文本导出（无法直接下载时的备用） -->
+<dialog id="dText">
+  <h3>导出数据</h3>
+  <div style="color:var(--sub);font-size:12px">复制下面的内容，保存成 .json 文件；之后可通过「导入」恢复。</div>
+  <textarea id="txBody" readonly></textarea>
+  <div class="btns"><span class="sp"></span><button class="btn" id="txClose">关闭</button><button class="btn pri" id="txCopy">复制</button></div>
+</dialog>
+
+<script>
+/* =====================================================================
+   同人角色关系图 —— 单文件应用
+   数据结构：
+     chars: [{id,name,color,avatar,orig,x,y}]       角色（avatar 为裁剪后的头像，orig 为裁剪前的原图缩略版）
+     types: [{id,name,color,dash,arrow}]            关系类型（颜色即含义；arrow: none | one | both）
+     links: [{id,from,to,type,note}]                连线
+   ===================================================================== */
+const NODE_R = 34;                       // 角色圆形半径
+const LS_KEY = 'fandom-ship-graph-v1';   // localStorage 键
+const SWATCHES = ['#6c8ef5','#f58fb0','#7ccf9b','#f5b66c','#b58cf5','#5fc7d6','#e58b8b','#9aa6b2'];
+const TYPE_COLORS = ['#8b5cf6','#06b6d4','#10b981','#ec4899','#3b82f6','#84cc16','#a16207','#64748b'];
+const FONT = "-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const safeColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#888888';
+
+function defaultTypes() {
+  return [
+    {id:'t-red',    name:'就靠这个活',   color:'#e5484d', dash:false, arrow:'none'},
+    {id:'t-orange', name:'好吃爱吃',     color:'#f76b15', dash:false, arrow:'none'},
+    {id:'t-yellow', name:'路过吃一口',   color:'#f2b705', dash:false, arrow:'none'},
+    {id:'t-black',  name:'雷区',         color:'#111111', dash:false, arrow:'none'}
+  ];
+}
+
+/* ---------- 状态 ---------- */
+let S = {chars: [], types: defaultTypes(), links: [], r: 300};   // r：圆的半径
+let view = {x: 0, y: 0, k: 1};
+let hidden = new Set();      // 被图例筛选隐藏的类型
+let theme = 'light';
+let linkMode = false;
+let lastType = 't-red';
+let legendFold = false;
+let hasView = false;
+
+/* 所有角色都固定在以原点为圆心、半径 S.r 的圆上，只记录角度 a */
+const place = c => { c.x = S.r * Math.cos(c.a); c.y = S.r * Math.sin(c.a); };
+const placeAll = () => S.chars.forEach(place);
+function syncR() { $('#rR').value = S.r; $('#rV').textContent = Math.round(S.r); }
+function freeAngle() {   // 新角色默认放在最空的那段圆弧中间
+  if (!S.chars.length) return -Math.PI / 2;
+  const as = S.chars.map(c => c.a).sort((p, q) => p - q);
+  let best = -1, at = 0;
+  as.forEach((a, i) => { const nx = i + 1 < as.length ? as[i + 1] : as[0] + 2 * Math.PI, g = nx - a; if (g > best) { best = g; at = a + g / 2; } });
+  return at;
+}
+const charOf = id => S.chars.find(c => c.id === id);
+const typeOf = id => S.types.find(t => t.id === id) || S.types[0];
+
+/* ---------- 本地保存 ---------- */
+let saveTimer = null, warned = false;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({chars:S.chars, types:S.types, links:S.links, r:S.r, view, hidden:[...hidden], theme, lastType}));
+    } catch (e) {
+      if (!warned) { warned = true; toast('浏览器存储空间不足或不可用，请及时「导出数据」备份'); }
+    }
+  }, 300);
+}
+function loadSaved() {
+  try {
+    const d = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (!d) return false;
+    const n = normalize(d);
+    if (!n) return false;
+    S = n;
+    if (d.view && isFinite(d.view.x) && isFinite(d.view.y) && isFinite(d.view.k)) { view = d.view; hasView = true; }
+    hidden = new Set((d.hidden || []).filter(id => S.types.some(t => t.id === id)));
+    if (d.theme === 'dark' || d.theme === 'light') theme = d.theme;
+    if (d.lastType && S.types.some(t => t.id === d.lastType)) lastType = d.lastType;
+    return true;
+  } catch (e) { return false; }
+}
+/* 校验并规范化外来数据（本地存档 / 导入的 JSON） */
+function normalize(d) {
+  if (!d || !Array.isArray(d.chars) || !Array.isArray(d.links)) return null;
+  const ids = new Set();
+  const chars = [];
+  d.chars.forEach(c => {
+    if (!c || typeof c !== 'object') return;
+    let id = typeof c.id === 'string' && /^[\w-]+$/.test(c.id) ? c.id : uid();
+    while (ids.has(id)) id = uid();
+    ids.add(id);
+    chars.push({
+      id, name: String(c.name || '角色').slice(0, 20), color: safeColor(c.color),
+      avatar: typeof c.avatar === 'string' && c.avatar.startsWith('data:image/') ? c.avatar : null,
+      orig: typeof c.orig === 'string' && c.orig.startsWith('data:image/') ? c.orig : null,
+      a: Number.isFinite(+c.a) ? +c.a : NaN, x: Number.isFinite(+c.x) ? +c.x : 0, y: Number.isFinite(+c.y) ? +c.y : 0
+    });
+  });
+  let types = [];
+  const tids = new Set();
+  (Array.isArray(d.types) ? d.types : []).forEach(t => {
+    if (!t || typeof t !== 'object') return;
+    let id = typeof t.id === 'string' && /^[\w-]+$/.test(t.id) ? t.id : uid();
+    while (tids.has(id)) id = uid();
+    tids.add(id);
+    types.push({id, name: String(t.name || '未命名').slice(0, 20), color: safeColor(t.color), dash: !!t.dash,
+      arrow: ['none','one','both'].includes(t.arrow) ? t.arrow : 'none'});
+  });
+  if (!types.length) types = defaultTypes();
+  const links = [];
+  d.links.forEach(l => {
+    if (!l || !ids.has(l.from) || !ids.has(l.to) || l.from === l.to) return;
+    links.push({id: typeof l.id === 'string' && /^[\w-]+$/.test(l.id) ? l.id : uid(), from: l.from, to: l.to,
+      type: types.some(t => t.id === l.type) ? l.type : types[0].id, note: String(l.note || '').slice(0, 30)});
+  });
+  const r = Number.isFinite(+d.r) ? clamp(+d.r, 100, 1500) : 320;
+  if (chars.some(c => !Number.isFinite(c.a))) {      // 旧数据没有角度：按原位置的顺序均匀放到圆上
+    const mx = chars.reduce((t, c) => t + c.x, 0) / (chars.length || 1), my = chars.reduce((t, c) => t + c.y, 0) / (chars.length || 1);
+    chars.slice().sort((p, q) => Math.atan2(p.y - my, p.x - mx) - Math.atan2(q.y - my, q.x - mx))
+      .forEach((c, i) => { c.a = -Math.PI / 2 + i * 2 * Math.PI / chars.length; });
+  }
+  chars.forEach(c => { c.x = r * Math.cos(c.a); c.y = r * Math.sin(c.a); });
+  return {chars, types, links, r};
+}
+
+/* ---------- 撤销 / 重做（快照只做浅拷贝，头像字符串共享引用，不占额外内存） ---------- */
+let hist = [], hi = -1;
+const cloneS = () => ({chars: S.chars.map(c => ({...c})), types: S.types.map(t => ({...t})), links: S.links.map(l => ({...l})), r: S.r});
+function snap() {
+  hist = hist.slice(0, hi + 1);
+  hist.push(cloneS());
+  if (hist.length > 80) hist.shift();
+  hi = hist.length - 1;
+  persist(); updUndo();
+}
+function restore(i) {
+  hi = i;
+  const h = hist[i];
+  S = {chars: h.chars.map(c => ({...c})), types: h.types.map(t => ({...t})), links: h.links.map(l => ({...l})), r: h.r};
+  syncR();
+  hidden = new Set([...hidden].filter(id => S.types.some(t => t.id === id)));
+  render(); renderLegend(); persist(); updUndo();
+}
+const undo = () => { if (hi > 0) restore(hi - 1); };
+const redo = () => { if (hi < hist.length - 1) restore(hi + 1); };
+function updUndo() { $('#bUndo').disabled = hi <= 0; $('#bRedo').disabled = hi >= hist.length - 1; }
+function commit() { snap(); render(); renderLegend(); }
+
+/* ---------- 工具 ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function lum(hex) {
+  const n = parseInt(safeColor(hex).slice(1), 16);
+  const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+  return .2126 * f(n >> 16) + .7152 * f((n >> 8) & 255) + .0722 * f(n & 255);
+}
+function palette() {
+  return theme === 'dark'
+    ? {bg:'#17181c', ink:'#ececf0', sub:'#9a9ca6', halo:'#17181c', dark:true}
+    : {bg:'#f6f5f2', ink:'#25262b', sub:'#777a85', halo:'#f6f5f2', dark:false};
+}
+function palFromBg(bg) {   // 导出用：根据背景选择文字配色
+  if (bg === 'transparent') return {bg:'#ffffff', ink:'#25262b', sub:'#777a85', halo:'#ffffff', dark:false};
+  const dk = lum(bg) < 0.25;
+  return {bg, ink: dk ? '#ececf0' : '#25262b', sub: dk ? '#9a9ca6' : '#777a85', halo: bg, dark: dk};
+}
+function openDlg(d) { if (!d.open) d.showModal(); }
+document.querySelectorAll('dialog').forEach(d => {
+  if (d.id === 'dCrop') return;
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+});
+
+/* =====================================================================
+   绘制：线条几何 + 节点
+   ===================================================================== */
+const unit = (x, y) => { const m = Math.hypot(x, y) || 1; return [x / m, y / m]; };
+
+/* 同一对角色之间的多条线：按序号做对称的弧度偏移，避免重叠 */
+function linkGeom(a, b, idx, n) {
+  const [p, q] = a.id < b.id ? [a, b] : [b, a];
+  const [ux, uy] = unit(q.x - p.x, q.y - p.y);
+  const d = (idx - (n - 1) / 2) * 34;
+  const cx = (a.x + b.x) / 2 - uy * d * 2, cy = (a.y + b.y) / 2 + ux * d * 2;
+  const [sx, sy] = unit(cx - a.x, cy - a.y), [ex, ey] = unit(cx - b.x, cy - b.y);
+  const r = NODE_R + 3;
+  return {s: [a.x + sx * r, a.y + sy * r], e: [b.x + ex * r, b.y + ey * r], c: [cx, cy],
+          ds: [-sx, -sy], de: [-ex, -ey]};
+}
+function arrowPoly(tip, dir, color, halo) {
+  const bx = tip[0] - dir[0] * 15, by = tip[1] - dir[1] * 15, px = -dir[1] * 7.5, py = dir[0] * 7.5;
+  const pts = `${tip[0].toFixed(1)},${tip[1].toFixed(1)} ${(bx + px).toFixed(1)},${(by + py).toFixed(1)} ${(bx - px).toFixed(1)},${(by - py).toFixed(1)}`;
+  return `<polygon points="${pts}" fill="${color}" ${halo ? `stroke="${halo}" stroke-width="2" stroke-linejoin="round"` : ''}/>`;
+}
+
+/* 生成连线 + 节点的 SVG 片段。pal：配色；o.hit：加点击热区；o.handles：加连线手柄；o.only：只画这些角色 */
+function buildMarkup(pal, o = {}) {
+  const cmap = new Map(S.chars.map(c => [c.id, c]));
+  const groups = {};
+  S.links.forEach(l => { (groups[[l.from, l.to].sort().join('|')] ||= []).push(l); });
+  let L = '', N = '';
+  S.links.forEach(l => {
+    const t = typeOf(l.type);
+    if (hidden.has(t.id)) return;
+    const a = cmap.get(l.from), b = cmap.get(l.to);
+    if (!a || !b) return;
+    const grp = groups[[l.from, l.to].sort().join('|')];
+    const g = linkGeom(a, b, grp.indexOf(l), grp.length);
+    const d = `M${g.s[0].toFixed(1)},${g.s[1].toFixed(1)} Q${g.c[0].toFixed(1)},${g.c[1].toFixed(1)} ${g.e[0].toFixed(1)},${g.e[1].toFixed(1)}`;
+    const lm = lum(t.color);
+    const halo = pal.dark ? (lm < .07 ? 'rgba(255,255,255,.85)' : null) : (lm > .8 ? 'rgba(0,0,0,.35)' : null);
+    const dash = t.dash ? 'stroke-dasharray="9 7"' : '';
+    if (halo) L += `<path d="${d}" fill="none" stroke="${halo}" stroke-width="7.5" stroke-linecap="round"/>`;
+    L += `<path d="${d}" fill="none" stroke="${t.color}" stroke-width="3.5" stroke-linecap="round" ${dash}/>`;
+    if (t.arrow !== 'none') L += arrowPoly(g.e, g.de, t.color, halo);
+    if (t.arrow === 'both') L += arrowPoly(g.s, g.ds, t.color, halo);
+    if (l.note) {
+      const mx = .25 * g.s[0] + .5 * g.c[0] + .25 * g.e[0], my = .25 * g.s[1] + .5 * g.c[1] + .25 * g.e[1];
+      L += `<text x="${mx.toFixed(1)}" y="${(my + 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="${pal.ink}" stroke="${pal.halo}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(l.note)}</text>`;
+    }
+    if (o.hit) L += `<path data-link="${l.id}" d="${d}" fill="none" stroke="transparent" stroke-width="22" style="pointer-events:stroke;cursor:pointer"/>`;
+  });
+  S.chars.forEach(c => {
+    const col = safeColor(c.color);
+    let inner;
+    if (c.avatar) {
+      inner = `<circle r="${NODE_R}" fill="#fff"/><image href="${c.avatar}" x="${-NODE_R}" y="${-NODE_R}" width="${NODE_R * 2}" height="${NODE_R * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#nodeclip)"/>`;
+    } else {
+      inner = `<circle r="${NODE_R}" fill="${pal.bg}"/><circle r="${NODE_R}" fill="${col}" fill-opacity=".25"/>` +
+        `<text y="9" text-anchor="middle" font-size="26" font-weight="700" fill="${pal.ink}">${esc([...c.name][0] || '?')}</text>`;
+    }
+    const chars = [...c.name], label = chars.length > 12 ? chars.slice(0, 11).join('') + '…' : c.name;
+    N += `<g data-node="${c.id}" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})" style="cursor:pointer">` +
+      inner + `<circle r="${NODE_R}" fill="none" stroke="${col}" stroke-width="4.5"/>` +
+      `<text y="${NODE_R + 21}" text-anchor="middle" font-size="14" font-weight="600" fill="${pal.ink}" stroke="${pal.halo}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(label)}</text>` +
+      (o.handles ? `<g data-handle="${c.id}" style="cursor:crosshair"><circle cx="${NODE_R * .74}" cy="${NODE_R * .74}" r="11" fill="${col}" stroke="${pal.bg}" stroke-width="2.5"/>` +
+        `<path d="M${NODE_R * .74 - 4},${NODE_R * .74}h8M${NODE_R * .74},${NODE_R * .74 - 4}v8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>` : '') +
+      `</g>`;
+  });
+  return {L, N};
+}
+
+const cv = $('#cv'), vp = $('#vp'), gl = $('#gl'), gn = $('#gn'), gt = $('#gt');
+function ringMarkup(pal) { return `<circle r="${S.r}" fill="none" stroke="${pal.sub}" stroke-opacity=".45" stroke-width="2" stroke-dasharray="3 9" stroke-linecap="round"/>`; }
+function render() {
+  $('#gr').innerHTML = ringMarkup(palette());
+  const m = buildMarkup(palette(), {hit: true, handles: true});
+  gl.innerHTML = m.L; gn.innerHTML = m.N;
+  $('#hint').style.display = S.chars.length ? 'none' : 'flex';
+}
+function applyView() {
+  vp.setAttribute('transform', `translate(${view.x.toFixed(1)} ${view.y.toFixed(1)}) scale(${view.k.toFixed(4)})`);
+  persist();
+}
+function fitView() {   // 以整个圆为准适应画面
+  const r = cv.getBoundingClientRect(), R = S.r + NODE_R + 50;
+  const k = clamp(Math.min(r.width, r.height) / (2 * R), .15, 1.4);
+  view = {k, x: r.width / 2, y: r.height / 2};
+  applyView();
+}
+
+/* ---------- 图例 ---------- */
+function renderLegend() {
+  const lg = $('#legend');
+  lg.classList.toggle('fold', legendFold);
+  const cnt = {}; S.links.forEach(l => cnt[l.type] = (cnt[l.type] || 0) + 1);
+  lg.innerHTML = `<div class="hd" id="lgHd"><span>图例</span><span>${legendFold ? '▸' : '▾'}</span></div>` +
+    S.types.map(t => `<button class="row ${hidden.has(t.id) ? 'off' : ''}" data-t="${t.id}" title="点击显示 / 隐藏这类连线">
+      <span class="sw" style="border-color:${t.color};border-top-style:${t.dash ? 'dashed' : 'solid'}"></span>
+      <span>${esc(t.name)}</span><span class="cnt">${cnt[t.id] || 0}</span></button>`).join('') +
+    `<button class="mg" id="lgMg">管理关系类型</button>`;
+}
+$('#legend').addEventListener('click', e => {
+  if (e.target.closest('#lgHd')) { legendFold = !legendFold; renderLegend(); return; }
+  if (e.target.closest('#lgMg')) { openTypes(); return; }
+  const r = e.target.closest('[data-t]');
+  if (r) { const id = r.dataset.t; hidden.has(id) ? hidden.delete(id) : hidden.add(id); render(); renderLegend(); persist(); }
+});
+
+/* =====================================================================
+   画布交互：平移 / 缩放 / 拖动角色 / 拖线 / 双击添加
+   ===================================================================== */
+const P = new Map();
+let mode = null, drag = null, pinch = null, lastTap = {t: 0, x: 0, y: 0};
+const wpt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - view.x) / view.k, (e.clientY - r.top - view.y) / view.k]; };
+const nodeAt = (x, y) => S.chars.slice().reverse().find(c => Math.hypot(c.x - x, c.y - y) <= NODE_R + 10);
+
+cv.addEventListener('pointerdown', e => {
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  P.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (P.size === 2) {
+    const [a, b] = [...P.values()];
+    pinch = {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: view.k, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, vx: view.x, vy: view.y};
+    mode = 'pinch'; drag = null; gt.innerHTML = ''; return;
+  }
+  if (P.size > 2) return;
+  const t = e.target.closest ? e.target.closest('[data-handle],[data-node],[data-link]') : null;
+  const [wx, wy] = wpt(e);
+  drag = {sx: e.clientX, sy: e.clientY, moved: false};
+  if (t && t.dataset.handle) { mode = 'link'; drag.id = t.dataset.handle; }
+  else if (t && t.dataset.node) {
+    const c = charOf(t.dataset.node); drag.id = c.id;
+    if (linkMode) mode = 'link'; else { mode = 'node'; drag.ox = c.x - wx; drag.oy = c.y - wy; }
+  } else if (t && t.dataset.link) { mode = 'tlink'; drag.id = t.dataset.link; }
+  else { mode = 'pan'; drag.vx = view.x; drag.vy = view.y; }
+});
+cv.addEventListener('pointermove', e => {
+  if (!P.has(e.pointerId)) return;
+  P.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (mode === 'pinch' && P.size >= 2) {
+    const [a, b] = [...P.values()], r = cv.getBoundingClientRect();
+    const k = clamp(pinch.k * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d), .15, 4);
+    const wx = (pinch.mx - r.left - pinch.vx) / pinch.k, wy = (pinch.my - r.top - pinch.vy) / pinch.k;
+    view.k = k; view.x = (a.x + b.x) / 2 - r.left - wx * k; view.y = (a.y + b.y) / 2 - r.top - wy * k;
+    applyView(); return;
+  }
+  if (!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (!drag.moved && Math.hypot(dx, dy) > 5) drag.moved = true;
+  if (!drag.moved) return;
+  if (mode === 'pan') { view.x = drag.vx + dx; view.y = drag.vy + dy; applyView(); }
+  else if (mode === 'node') { const c = charOf(drag.id), [wx, wy] = wpt(e); c.a = Math.atan2(wy, wx); place(c); render(); }   // 只改角度，始终在圆上
+  else if (mode === 'link') {
+    const a = charOf(drag.id), [wx, wy] = wpt(e), tg = nodeAt(wx, wy);
+    gt.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${wx}" y2="${wy}" stroke="${typeOf(lastType).color}" stroke-width="3.5" stroke-dasharray="3 7" stroke-linecap="round"/>` +
+      (tg && tg.id !== a.id ? `<circle cx="${tg.x}" cy="${tg.y}" r="${NODE_R + 8}" fill="none" stroke="${typeOf(lastType).color}" stroke-width="3" opacity=".7"/>` : '');
+  }
+});
+function endPointer(e, cancelled) {
+  if (!P.has(e.pointerId)) return;
+  P.delete(e.pointerId);
+  if (mode === 'pinch') { if (P.size < 2) { mode = null; drag = null; } return; }
+  const d = drag, m = mode; drag = null; mode = null;
+  gt.innerHTML = '';
+  if (!d || cancelled) return;
+  if (m === 'node') { d.moved ? snap() : openChar(d.id); }
+  else if (m === 'link') {
+    if (!d.moved) { openChar(d.id); return; }
+    const [wx, wy] = wpt(e), tg = nodeAt(wx, wy);
+    if (tg && tg.id !== d.id) openLink({from: d.id, to: tg.id});
+  } else if (m === 'tlink' && !d.moved) { const l = S.links.find(x => x.id === d.id); if (l) openLink(l); }
+  else if (m === 'pan' && !d.moved) {   // 双击 / 双击触屏：空白处添加角色
+    const now = Date.now();
+    if (now - lastTap.t < 400 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) {
+      lastTap.t = 0; const [wx, wy] = wpt(e); openChar(null, wx, wy);
+    } else lastTap = {t: now, x: e.clientX, y: e.clientY};
+  }
+}
+cv.addEventListener('pointerup', e => endPointer(e, false));
+cv.addEventListener('pointercancel', e => endPointer(e, true));
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect(), k = clamp(view.k * Math.exp(-e.deltaY * .0015), .15, 4);
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  view.x = px - (px - view.x) * (k / view.k); view.y = py - (py - view.y) * (k / view.k); view.k = k;
+  applyView();
+}, {passive: false});
+
+/* =====================================================================
+   角色对话框
+   ===================================================================== */
+let cEdit = null, cAng = 0, cColor = SWATCHES[0], cAvatar = null, cOrig = null;
+function openChar(id, wx, wy) {
+  cEdit = id ? charOf(id) : null;
+  const r = cv.getBoundingClientRect();
+  cAng = cEdit ? 0 : (wx != null ? Math.atan2(wy, wx) : freeAngle());
+  $('#cTitle').textContent = cEdit ? '编辑角色' : '添加角色';
+  $('#cName').value = cEdit ? cEdit.name : '';
+  cColor = cEdit ? cEdit.color : SWATCHES[S.chars.length % SWATCHES.length];
+  cAvatar = cEdit ? cEdit.avatar : null; cOrig = cEdit ? cEdit.orig : null;
+  $('#cDel').style.display = cEdit ? '' : 'none';
+  paintChar(); openDlg($('#dChar'));
+  if (!cEdit) setTimeout(() => $('#cName').focus(), 50);
+}
+function paintChar() {
+  const av = $('#cAv');
+  av.style.borderColor = cColor;
+  av.style.backgroundImage = cAvatar ? `url("${cAvatar}")` : 'none';
+  av.style.background = cAvatar ? '' : `color-mix(in srgb,${cColor} 25%,transparent)`;
+  if (cAvatar) av.style.backgroundImage = `url("${cAvatar}")`;
+  av.textContent = cAvatar ? '' : ([...$('#cName').value][0] || '？');
+  $('#cRe').style.display = $('#cRm').style.display = cAvatar ? '' : 'none';
+  $('#cSw').innerHTML = SWATCHES.map(c => `<i data-c="${c}" class="${c === cColor ? 'sel' : ''}" style="background:${c}"></i>`).join('') +
+    `<input type="color" id="cPick" value="${safeColor(cColor)}" title="自选颜色">`;
+}
+$('#cSw').addEventListener('click', e => { const i = e.target.closest('[data-c]'); if (i) { cColor = i.dataset.c; paintChar(); } });
+$('#cSw').addEventListener('input', e => { if (e.target.id === 'cPick') { cColor = e.target.value; $('#cAv').style.borderColor = cColor; } });
+$('#cName').addEventListener('input', () => { if (!cAvatar) $('#cAv').textContent = [...$('#cName').value][0] || '？'; });
+$('#cName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#cOk').click(); });
+$('#cUp').onclick = () => $('#cFile').click();
+$('#cAv').onclick = () => { cAvatar ? $('#cRe').click() : $('#cFile').click(); };
+$('#cFile').onchange = e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => startCrop(rd.result, true);
+  rd.readAsDataURL(f);
+};
+$('#cRe').onclick = () => startCrop(cOrig || cAvatar, !cOrig && false);
+$('#cRm').onclick = () => { cAvatar = null; cOrig = null; paintChar(); };
+$('#cCancel').onclick = () => $('#dChar').close();
+$('#cOk').onclick = () => {
+  const name = $('#cName').value.trim();
+  if (!name) { $('#cName').focus(); toast('请填写角色名'); return; }
+  if (cEdit) Object.assign(cEdit, {name, color: cColor, avatar: cAvatar, orig: cOrig});
+  else { const c = {id: uid(), name, color: cColor, avatar: cAvatar, orig: cOrig, a: cAng, x: 0, y: 0}; place(c); S.chars.push(c); }
+  $('#dChar').close(); commit();
+};
+$('#cDel').onclick = () => {
+  if (!cEdit) return;
+  S.links = S.links.filter(l => l.from !== cEdit.id && l.to !== cEdit.id);
+  S.chars = S.chars.filter(c => c !== cEdit);
+  $('#dChar').close(); commit(); toast('已删除角色及其连线（可撤销）');
+};
+
+/* =====================================================================
+   头像裁剪（自写，无第三方库）
+   图片可拖动 / 缩放 / 旋转；裁剪框可自由比例，也可锁定 1:1
+   ===================================================================== */
+const K = {img: null, s: 1, fit: 1, cx: 0, cy: 0, rot: 0, box: {x: 0, y: 0, w: 0, h: 0}, lock: false, W: 0, H: 0, P: new Map(), act: null, makeOrig: false};
+const kc = $('#cropCv'), kx = kc.getContext('2d');
+function startCrop(src, fresh) {
+  const img = new Image();
+  img.onload = () => { K.img = img; K.makeOrig = fresh; K.src = src; openDlg($('#dCrop')); requestAnimationFrame(initCrop); };
+  img.onerror = () => toast('这张图片无法读取，请换一张（支持 JPG / PNG / WebP / GIF）');
+  img.src = src;
+}
+function initCrop() {
+  const st = $('#cropStage'), dpr = window.devicePixelRatio || 1;
+  K.W = st.clientWidth; K.H = st.clientHeight;
+  kc.width = K.W * dpr; kc.height = K.H * dpr;
+  kx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  resetCrop();
+}
+function resetCrop() {
+  const iw = K.img.naturalWidth, ih = K.img.naturalHeight;
+  K.rot = 0; K.fit = Math.min(K.W / iw, K.H / ih) * .94; K.s = K.fit; K.cx = K.W / 2; K.cy = K.H / 2;
+  const dw = iw * K.s, dh = ih * K.s, side = Math.min(dw, dh);
+  K.box = {x: K.W / 2 - side / 2, y: K.H / 2 - side / 2, w: side, h: side};
+  K.lock = false; $('#cFree').classList.add('on'); $('#cSq').classList.remove('on');
+  $('#cZoom').value = 1; drawCrop();
+}
+function paintImg(ctx) {
+  ctx.save(); ctx.translate(K.cx, K.cy); ctx.rotate(K.rot * Math.PI / 180); ctx.scale(K.s, K.s);
+  ctx.drawImage(K.img, -K.img.naturalWidth / 2, -K.img.naturalHeight / 2); ctx.restore();
+}
+function drawCrop() {
+  if (!K.img) return;
+  kx.clearRect(0, 0, K.W, K.H); paintImg(kx);
+  const b = K.box;
+  kx.save(); kx.fillStyle = 'rgba(0,0,0,.55)'; kx.beginPath(); kx.rect(0, 0, K.W, K.H); kx.rect(b.x, b.y, b.w, b.h); kx.fill('evenodd'); kx.restore();
+  kx.strokeStyle = '#fff'; kx.lineWidth = 1.5; kx.strokeRect(b.x, b.y, b.w, b.h);
+  kx.strokeStyle = 'rgba(255,255,255,.35)'; kx.lineWidth = 1; kx.beginPath();
+  for (let i = 1; i < 3; i++) { kx.moveTo(b.x + b.w * i / 3, b.y); kx.lineTo(b.x + b.w * i / 3, b.y + b.h); kx.moveTo(b.x, b.y + b.h * i / 3); kx.lineTo(b.x + b.w, b.y + b.h * i / 3); }
+  kx.stroke();
+  kx.fillStyle = '#fff';
+  handles().forEach(h => kx.fillRect(h.x - 5, h.y - 5, 10, 10));
+  const pv = $('#cropPrev').getContext('2d'), n = 168;     // 圆形预览
+  pv.clearRect(0, 0, n, n); pv.fillStyle = '#fff'; pv.fillRect(0, 0, n, n);
+  pv.save(); pv.beginPath(); pv.arc(n / 2, n / 2, n / 2, 0, 7); pv.clip();
+  const f = n / Math.min(b.w, b.h); pv.translate(n / 2, n / 2); pv.scale(f, f); pv.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
+  const sv = [kx]; paintImgTo(pv); pv.restore();
+}
+function paintImgTo(ctx) { paintImg(ctx); }
+function handles() {
+  const b = K.box, xs = [b.x, b.x + b.w / 2, b.x + b.w], ys = [b.y, b.y + b.h / 2, b.y + b.h], out = [];
+  const names = [['nw','n','ne'],['w',null,'e'],['sw','s','se']];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const nm = names[r][c]; if (!nm) continue;
+    if (K.lock && nm.length === 1) continue;     // 锁定比例时只保留四角
+    out.push({n: nm, x: xs[c], y: ys[r]});
+  }
+  return out;
+}
+const kpos = e => { const r = kc.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+kc.addEventListener('pointerdown', e => {
+  try { kc.setPointerCapture(e.pointerId); } catch (_) {}
+  const [x, y] = kpos(e); K.P.set(e.pointerId, {x, y});
+  if (K.P.size === 2) { const [a, b] = [...K.P.values()]; K.act = {t: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: K.s, cx: K.cx, cy: K.cy, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2}; return; }
+  const hd = handles().map(h => ({h, d: Math.hypot(h.x - x, h.y - y)})).sort((p, q) => p.d - q.d)[0];
+  if (hd && hd.d < 22) K.act = {t: 'box', n: hd.h.n, b: {...K.box}};
+  else K.act = {t: 'pan', x, y, cx: K.cx, cy: K.cy};
+});
+kc.addEventListener('pointermove', e => {
+  if (!K.P.has(e.pointerId)) return;
+  const [x, y] = kpos(e); K.P.set(e.pointerId, {x, y});
+  const a = K.act; if (!a) return;
+  if (a.t === 'pinch' && K.P.size >= 2) {
+    const [p, q] = [...K.P.values()], ns = clamp(a.s * Math.hypot(p.x - q.x, p.y - q.y) / a.d, K.fit * .2, K.fit * 6), f = ns / a.s;
+    K.s = ns; K.cx = (p.x + q.x) / 2 - (a.mx - a.cx) * f; K.cy = (p.y + q.y) / 2 - (a.my - a.cy) * f;
+    $('#cZoom').value = (K.s / K.fit).toFixed(2); drawCrop();
+  } else if (a.t === 'pan') { K.cx = a.cx + x - a.x; K.cy = a.cy + y - a.y; drawCrop(); }
+  else if (a.t === 'box') { dragBox(a, x, y); drawCrop(); }
+});
+function dragBox(a, px, py) {
+  const o = a.b, MIN = 36;
+  px = clamp(px, 0, K.W); py = clamp(py, 0, K.H);
+  let l = o.x, r = o.x + o.w, t = o.y, b = o.y + o.h;
+  if (K.lock && a.n.length === 2) {          // 1:1：以对角为锚点，保持正方形
+    const ax = a.n.includes('w') ? r : l, ay = a.n.includes('n') ? b : t;
+    const sx = a.n.includes('w') ? -1 : 1, sy = a.n.includes('n') ? -1 : 1;
+    let sz = Math.max((px - ax) * sx, (py - ay) * sy, MIN);
+    sz = Math.min(sz, sx > 0 ? K.W - ax : ax, sy > 0 ? K.H - ay : ay);
+    const x2 = ax + sz * sx, y2 = ay + sz * sy;
+    K.box = {x: Math.min(ax, x2), y: Math.min(ay, y2), w: sz, h: sz}; return;
+  }
+  if (a.n.includes('w')) l = Math.min(px, r - MIN);
+  if (a.n.includes('e')) r = Math.max(px, l + MIN);
+  if (a.n.includes('n')) t = Math.min(py, b - MIN);
+  if (a.n.includes('s')) b = Math.max(py, t + MIN);
+  K.box = {x: l, y: t, w: r - l, h: b - t};
+}
+const kend = e => { K.P.delete(e.pointerId); if (K.P.size < 2 && K.act && K.act.t === 'pinch') K.act = null; if (!K.P.size) K.act = null; };
+kc.addEventListener('pointerup', kend); kc.addEventListener('pointercancel', kend);
+kc.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [x, y] = kpos(e), ns = clamp(K.s * Math.exp(-e.deltaY * .0015), K.fit * .2, K.fit * 6), f = ns / K.s;
+  K.cx = x - (x - K.cx) * f; K.cy = y - (y - K.cy) * f; K.s = ns;
+  $('#cZoom').value = (K.s / K.fit).toFixed(2); drawCrop();
+}, {passive: false});
+$('#cZoom').oninput = e => {   // 以裁剪框中心为缩放中心
+  const ns = K.fit * parseFloat(e.target.value), f = ns / K.s, mx = K.box.x + K.box.w / 2, my = K.box.y + K.box.h / 2;
+  K.cx = mx - (mx - K.cx) * f; K.cy = my - (my - K.cy) * f; K.s = ns; drawCrop();
+};
+$('#cRot').onclick = () => { K.rot = (K.rot + 90) % 360; drawCrop(); };
+$('#cReset').onclick = resetCrop;
+$('#cFree').onclick = () => { K.lock = false; $('#cFree').classList.add('on'); $('#cSq').classList.remove('on'); drawCrop(); };
+$('#cSq').onclick = () => {
+  K.lock = true; $('#cSq').classList.add('on'); $('#cFree').classList.remove('on');
+  const b = K.box, sz = Math.min(b.w, b.h), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  K.box = {x: clamp(cx - sz / 2, 0, K.W - sz), y: clamp(cy - sz / 2, 0, K.H - sz), w: sz, h: sz}; drawCrop();
+};
+$('#cropNo').onclick = () => $('#dCrop').close();
+$('#cropOk').onclick = () => {
+  const b = K.box, long = Math.max(b.w, b.h), ow = Math.max(8, Math.round(256 * b.w / long)), oh = Math.max(8, Math.round(256 * b.h / long));
+  const out = document.createElement('canvas'); out.width = ow; out.height = oh;
+  const ctx = out.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, ow, oh);
+  ctx.save(); ctx.scale(ow / b.w, oh / b.h); ctx.translate(-b.x, -b.y); paintImg(ctx); ctx.restore();
+  cAvatar = out.toDataURL('image/jpeg', .9);
+  if (K.makeOrig) {   // 保存一份较小的原图，方便以后重新裁剪
+    const iw = K.img.naturalWidth, ih = K.img.naturalHeight, sc = Math.min(1, 640 / Math.max(iw, ih));
+    const oc = document.createElement('canvas'); oc.width = Math.round(iw * sc); oc.height = Math.round(ih * sc);
+    const o2 = oc.getContext('2d'); o2.fillStyle = '#fff'; o2.fillRect(0, 0, oc.width, oc.height); o2.drawImage(K.img, 0, 0, oc.width, oc.height);
+    cOrig = oc.toDataURL('image/jpeg', .82);
+  }
+  $('#dCrop').close(); paintChar();
+};
+
+/* =====================================================================
+   连线对话框
+   ===================================================================== */
+let lEdit = null, lDraft = null, lType = null;
+function openLink(l) {
+  lEdit = S.links.find(x => x.id === l.id) || null;
+  lDraft = lEdit ? null : {from: l.from, to: l.to};
+  const cur = lEdit || lDraft;
+  lType = lEdit ? lEdit.type : (S.types.some(t => t.id === lastType) ? lastType : S.types[0].id);
+  $('#lTitle').textContent = lEdit ? '编辑关系' : '新建关系';
+  $('#lNote').value = lEdit ? lEdit.note : '';
+  $('#lDel').style.display = $('#lRev').style.display = lEdit ? '' : 'none';
+  paintLink(); openDlg($('#dLink'));
+}
+function paintLink() {
+  const cur = lEdit || lDraft, a = charOf(cur.from), b = charOf(cur.to);
+  $('#lPair').innerHTML = `<b>${esc(a.name)}</b> → <b>${esc(b.name)}</b>`;
+  $('#lTypes').innerHTML = S.types.map(t => `<button class="chip ${t.id === lType ? 'sel' : ''}" data-t="${t.id}"><i style="background:${t.color}"></i>${esc(t.name)}</button>`).join('');
+}
+$('#lTypes').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (c) { lType = c.dataset.t; paintLink(); } });
+$('#lNote').addEventListener('keydown', e => { if (e.key === 'Enter') $('#lOk').click(); });
+$('#lCancel').onclick = () => $('#dLink').close();
+$('#lRev').onclick = () => { if (lEdit) { [lEdit.from, lEdit.to] = [lEdit.to, lEdit.from]; paintLink(); } };
+$('#lDel').onclick = () => { S.links = S.links.filter(l => l !== lEdit); $('#dLink').close(); commit(); };
+$('#lOk').onclick = () => {
+  const note = $('#lNote').value.trim();
+  if (lEdit) { lEdit.type = lType; lEdit.note = note; }
+  else S.links.push({id: uid(), from: lDraft.from, to: lDraft.to, type: lType, note});
+  lastType = lType; $('#dLink').close(); commit();
+};
+
+/* =====================================================================
+   关系类型管理（无限添加，可改颜色 / 含义 / 线型 / 箭头）
+   ===================================================================== */
+function openTypes() { paintTypes(); openDlg($('#dTypes')); }
+function paintTypes() {
+  $('#tList').innerHTML = S.types.map(t => `<div class="trow" data-id="${t.id}">
+    <input type="color" value="${t.color}" data-k="color">
+    <input type="text" value="${esc(t.name)}" maxlength="20" data-k="name" placeholder="含义">
+    <div class="opts">
+      <select data-k="dash"><option value="0" ${t.dash ? '' : 'selected'}>实线</option><option value="1" ${t.dash ? 'selected' : ''}>虚线</option></select>
+      <select data-k="arrow"><option value="none" ${t.arrow === 'none' ? 'selected' : ''}>无箭头</option><option value="one" ${t.arrow === 'one' ? 'selected' : ''}>单向 →</option><option value="both" ${t.arrow === 'both' ? 'selected' : ''}>双向 ↔</option></select>
+      <button class="btn sm danger" data-del="1" ${S.types.length < 2 ? 'disabled' : ''}>删除</button>
+    </div></div>`).join('');
+}
+function typeFromEl(el) { const r = el.closest('.trow'); return r && S.types.find(t => t.id === r.dataset.id); }
+$('#tList').addEventListener('input', e => {     // 输入时实时更新画面
+  const t = typeFromEl(e.target), k = e.target.dataset.k; if (!t || !k) return;
+  if (k === 'color') t.color = e.target.value;
+  if (k === 'name') t.name = e.target.value.slice(0, 20) || '未命名';
+  render(); renderLegend();
+});
+$('#tList').addEventListener('change', e => {    // 选择 / 输入完成时记入撤销历史
+  const t = typeFromEl(e.target), k = e.target.dataset.k; if (!t || !k) return;
+  if (k === 'dash') t.dash = e.target.value === '1';
+  if (k === 'arrow') t.arrow = e.target.value;
+  commit();
+});
+$('#tList').addEventListener('click', e => {
+  if (!e.target.dataset.del) return;
+  const t = typeFromEl(e.target); if (!t || S.types.length < 2) return;
+  const n = S.links.filter(l => l.type === t.id).length;
+  if (!n) { removeType(t.id, null); return; }
+  delT = t;
+  $('#dtMsg').textContent = `「${t.name}」下有 ${n} 条连线。`;
+  $('#dtSel').innerHTML = S.types.filter(x => x.id !== t.id).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  openDlg($('#dDelType'));
+});
+let delT = null;
+function removeType(id, moveTo) {
+  if (moveTo) S.links.forEach(l => { if (l.type === id) l.type = moveTo; });
+  else S.links = S.links.filter(l => l.type !== id);
+  S.types = S.types.filter(t => t.id !== id); hidden.delete(id);
+  if (lastType === id) lastType = S.types[0].id;
+  commit(); paintTypes();
+}
+$('#dtMove').onclick = () => { removeType(delT.id, $('#dtSel').value); $('#dDelType').close(); };
+$('#dtKill').onclick = () => { removeType(delT.id, null); $('#dDelType').close(); };
+$('#dtNo').onclick = () => $('#dDelType').close();
+$('#tAdd').onclick = () => {
+  S.types.push({id: uid(), name: '新关系', color: TYPE_COLORS[S.types.length % TYPE_COLORS.length], dash: false, arrow: 'none'});
+  commit(); paintTypes();
+  const rows = $('#tList').querySelectorAll('.trow'); const inp = rows[rows.length - 1].querySelector('[data-k=name]'); inp.focus(); inp.select();
+};
+$('#tClose').onclick = () => $('#dTypes').close();
+
+/* =====================================================================
+   自动排版（力导向）
+   ===================================================================== */
+function autoLayout() {   // 保持现有的先后顺序，把角色在圆上均匀分开
+  const cs = S.chars; if (cs.length < 2) { toast('至少需要两个角色'); return; }
+  const order = cs.slice().sort((p, q) => p.a - q.a), base = order[0].a, n = cs.length, TAU = 2 * Math.PI;
+  const from = new Map(cs.map(c => [c.id, c.a]));
+  const delta = new Map(order.map((c, i) => { let d = base + TAU * i / n - c.a; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; return [c.id, d]; }));
+  const t0 = performance.now();
+  (function step(now) {
+    const t = clamp((now - t0) / 450, 0, 1), e = 1 - Math.pow(1 - t, 3);
+    cs.forEach(c => { c.a = from.get(c.id) + delta.get(c.id) * e; place(c); });
+    render();
+    if (t < 1) requestAnimationFrame(step); else snap();
+  })(t0);
+}
+
+/* =====================================================================
+   导出：PNG 图片 / JSON 数据 / 导入
+   ===================================================================== */
+let dl = null;   // downloads 能力（拿不到时走备用方案）
+(async () => { try { dl = await (window.claude && window.claude.use ? window.claude.use('downloads') : null); } catch (_) { dl = null; } })();
+
+function buildExportSVG(opt) {
+  const vis = S.chars; if (!vis.length) return null;
+  const pal = palFromBg(opt.bg === 'transparent' ? 'transparent' : opt.color);
+  const m = buildMarkup(pal, {});
+  const pad = NODE_R + 44;
+  let x0 = Math.min(...vis.map(c => c.x)) - pad, x1 = Math.max(...vis.map(c => c.x)) + pad;
+  let y0 = Math.min(...vis.map(c => c.y)) - pad, y1 = Math.max(...vis.map(c => c.y)) + pad;
+  if (opt.ring) { x0 = Math.min(x0, -S.r - 20); x1 = Math.max(x1, S.r + 20); y0 = Math.min(y0, -S.r - 20); y1 = Math.max(y1, S.r + 20); }
+  let w = x1 - x0, h = y1 - y0, legend = '';
+  if (opt.legend) {
+    const used = S.types.filter(t => !hidden.has(t.id) && S.links.some(l => l.type === t.id));
+    if (used.length) {
+      const lw = Math.max(...used.map(t => [...t.name].length * 15 + 80), 140) + 24;
+      legend = `<text x="24" y="${h + 26}" font-size="15" font-weight="700" fill="${pal.ink}">图例</text>` +
+        used.map((t, i) => {
+          const y = h + 52 + i * 26;
+          return `<line x1="24" y1="${y}" x2="58" y2="${y}" stroke="${t.color}" stroke-width="4" stroke-linecap="round" ${t.dash ? 'stroke-dasharray="8 6"' : ''}/>` +
+            `<text x="68" y="${y + 5}" font-size="14" fill="${pal.ink}">${esc(t.name)}</text>`;
+        }).join('');
+      h += 52 + used.length * 26 + 10; w = Math.max(w, lw);
+    }
+  }
+  w = Math.round(w); h = Math.round(h);
+  const bgRect = opt.bg === 'transparent' ? '' : `<rect width="${w}" height="${h}" fill="${pal.bg}"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${FONT}">` +
+    `<defs><clipPath id="nodeclip"><circle r="${NODE_R}"/></clipPath></defs>${bgRect}` +
+    `<g transform="translate(${-x0},${-y0})">${opt.ring ? ringMarkup(pal) : ''}${m.L}${m.N}</g>${legend}</svg>`;
+  return {svg, w, h};
+}
+function exOpt() {
+  const bg = (document.querySelector('input[name=exbg]:checked') || {}).value || 'light';
+  const color = bg === 'light' ? '#ffffff' : bg === 'dark' ? '#17181c' : $('#exColor').value;
+  return {bg: bg === 'transparent' ? 'transparent' : bg, color, legend: $('#exLegend').checked, ring: $('#exRing').checked};
+}
+function renderPNG(opt) {
+  return new Promise((res, rej) => {
+    const b = buildExportSVG(opt); if (!b) { rej(new Error('empty')); return; }
+    const url = URL.createObjectURL(new Blob([b.svg], {type: 'image/svg+xml;charset=utf-8'}));
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(2, 4096 / Math.max(b.w, b.h)), c = document.createElement('canvas');
+      c.width = Math.round(b.w * sc); c.height = Math.round(b.h * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(bl => bl ? res(bl) : rej(new Error('blob')), 'image/png');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); };
+    img.src = url;
+  });
+}
+let exBlob = null, exUrl = null, exTimer = null, exSeq = 0;
+async function refreshExport() {
+  const seq = ++exSeq;
+  try {
+    const bl = await renderPNG(exOpt());
+    if (seq !== exSeq) return;
+    exBlob = bl; if (exUrl) URL.revokeObjectURL(exUrl);
+    exUrl = URL.createObjectURL(bl); $('#exPrev').src = exUrl; $('#exSave').disabled = false;
+  } catch (e) { $('#exSave').disabled = true; if (seq === exSeq) toast('图片生成失败，请换个浏览器试试'); }
+}
+$('#bPng').onclick = () => {
+  if (!S.chars.length) { toast('画布上还没有角色'); return; }
+  $('#exSave').style.display = dl ? '' : 'none';
+  $('#exTip').textContent = dl ? '' : '当前环境无法直接下载：请长按（手机）或右键（电脑）上方图片，选择「保存图片」。';
+  openDlg($('#dExport')); refreshExport();
+};
+document.querySelectorAll('input[name=exbg],#exLegend,#exRing,#exColor').forEach(el => el.addEventListener('input', () => {
+  if (el.id === 'exColor') document.querySelector('input[name=exbg][value=custom]').checked = true;
+  clearTimeout(exTimer); exTimer = setTimeout(refreshExport, 120);
+}));
+$('#exClose').onclick = () => $('#dExport').close();
+$('#exSave').onclick = async () => {
+  if (!dl || !exBlob) return;
+  try { await dl.save({filename: '角色关系图.png', data: exBlob}); toast('已保存'); }
+  catch (e) { if (!e || e.code !== 'declined') toast('保存失败，可长按 / 右键预览图保存'); }
+};
+
+function exportData() {
+  return JSON.stringify({v: 1, r: S.r, chars: S.chars.map(({orig, ...c}) => c), types: S.types, links: S.links}, null, 1);
+}
+$('#bJson').onclick = async () => {
+  const txt = exportData();
+  if (dl) { try { await dl.save({filename: '角色关系图.json', data: txt}); toast('已保存'); return; } catch (e) { if (e && e.code === 'declined') return; } }
+  $('#txBody').value = txt; openDlg($('#dText'));
+};
+$('#txClose').onclick = () => $('#dText').close();
+$('#txCopy').onclick = async () => {
+  const ta = $('#txBody'); ta.select();
+  try { await navigator.clipboard.writeText(ta.value); toast('已复制'); } catch (_) { try { document.execCommand('copy'); toast('已复制'); } catch (__) { toast('请手动长按 / Ctrl+C 复制'); } }
+};
+$('#bImport').onclick = () => { $('#imText').value = ''; $('#imFile').value = ''; openDlg($('#dImport')); };
+$('#imFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader(); rd.onload = () => { $('#imText').value = rd.result; }; rd.readAsText(f);
+};
+$('#imNo').onclick = () => $('#dImport').close();
+$('#imOk').onclick = () => {
+  let d; try { d = JSON.parse($('#imText').value); } catch (_) { toast('内容不是有效的 JSON'); return; }
+  const n = normalize(d); if (!n) { toast('数据格式不对，缺少角色或连线'); return; }
+  S = n; hidden = new Set(); lastType = S.types[0].id; syncR();
+  $('#dImport').close(); commit(); fitView(); toast('导入完成（可撤销）');
+};
+
+/* =====================================================================
+   顶栏按钮 / 主题 / 快捷键 / 启动
+   ===================================================================== */
+$('#bAdd').onclick = () => openChar(null);
+$('#bLink').onclick = () => { linkMode = !linkMode; $('#bLink').classList.toggle('on', linkMode); cv.classList.toggle('linking', linkMode); if (linkMode) toast('连线模式：从一个角色拖到另一个角色'); };
+$('#rR').addEventListener('input', e => { S.r = +e.target.value; $('#rV').textContent = S.r; placeAll(); render(); persist(); });
+$('#rR').addEventListener('change', () => snap());
+$('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
+$('#bLayout').onclick = autoLayout; $('#bFit').onclick = fitView; $('#bTypes').onclick = openTypes;
+function setTheme(t) {
+  theme = t; document.documentElement.dataset.theme = t;
+  $('#bTheme').textContent = t === 'dark' ? '☀ 浅色' : '🌙 深色';
+  render(); persist();
+}
+$('#bTheme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark');
+document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+});
+window.addEventListener('resize', () => { if (!hasView) fitView(); });
+
+(function init() {
+  const had = loadSaved();
+  if (!had) { try { if (matchMedia('(prefers-color-scheme: dark)').matches) theme = 'dark'; } catch (_) {} }
+  document.documentElement.dataset.theme = theme;
+  $('#bTheme').textContent = theme === 'dark' ? '☀ 浅色' : '🌙 深色';
+  syncR(); hist = [cloneS()]; hi = 0; updUndo();
+  render(); renderLegend();
+  if (hasView) applyView(); else { fitView(); hasView = false; }
+})();
+</script>
+</body>
+</html>
